@@ -25,7 +25,7 @@ class MessageCache:
     def _make_key(self, *args: Any, **kwargs: Any) -> str:
         """Create cache key from arguments."""
         key_data = str(args) + str(sorted(kwargs.items()))
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Any | None:
         """Get value from cache.

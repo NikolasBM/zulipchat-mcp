@@ -15,6 +15,36 @@ from .logging import get_logger
 logger = get_logger(__name__)
 
 
+# Column allowlists for UPDATE statements. Kwarg-driven update_* methods
+# interpolate column names into SQL via f-strings; validating against these
+# frozensets closes the theoretical SQL-injection vector at the boundary.
+# Columns mirror the CREATE TABLE definitions in utils/database.py.
+_AGENT_SESSION_COLUMNS = frozenset({
+    "session_id", "agent_id", "external_session_id", "stream_name",
+    "topic_name", "owner_email", "project_name", "project_dir", "host",
+    "status", "metadata", "created_at", "updated_at", "ended_at",
+})
+_AGENT_REQUEST_COLUMNS = frozenset({
+    "request_id", "agent_id", "session_id", "request_type", "prompt",
+    "options", "context", "status", "source_event", "metadata",
+    "created_at", "responded_at", "response",
+})
+_INPUT_REQUEST_COLUMNS = frozenset({
+    "request_id", "agent_id", "question", "context", "options", "status",
+    "created_at", "responded_at", "response",
+})
+_TASK_COLUMNS = frozenset({
+    "task_id", "agent_id", "name", "description", "status", "progress",
+    "started_at", "completed_at", "outputs", "metrics",
+})
+
+
+def _validate_columns(payload: dict, allowed: frozenset[str]) -> None:
+    bad = set(payload) - allowed
+    if bad:
+        raise ValueError(f"Disallowed columns: {sorted(bad)}")
+
+
 class DatabaseManager:
     """Manages database operations with a simple, explicit API.
 
@@ -260,6 +290,7 @@ class DatabaseManager:
                 payload.setdefault("ended_at", datetime.now(timezone.utc))
             if not payload:
                 return {"status": "success"}
+            _validate_columns(payload, _AGENT_SESSION_COLUMNS)
             set_clause = ", ".join([f"{k} = ?" for k in payload.keys()])
             values = list(payload.values()) + [session_id]
             self._db.execute(
@@ -341,8 +372,10 @@ class DatabaseManager:
         try:
             if not updates:
                 return {"status": "success"}
-            set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
-            values = list(updates.values()) + [request_id]
+            payload = dict(updates)
+            _validate_columns(payload, _AGENT_REQUEST_COLUMNS)
+            set_clause = ", ".join([f"{k} = ?" for k in payload.keys()])
+            values = list(payload.values()) + [request_id]
             self._db.execute(
                 f"UPDATE agent_requests SET {set_clause} WHERE request_id = ?",
                 values,
@@ -550,8 +583,10 @@ class DatabaseManager:
         try:
             if not updates:
                 return {"status": "success"}
-            set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
-            values = list(updates.values()) + [request_id]
+            payload = dict(updates)
+            _validate_columns(payload, _INPUT_REQUEST_COLUMNS)
+            set_clause = ", ".join([f"{k} = ?" for k in payload.keys()])
+            values = list(payload.values()) + [request_id]
             self._db.execute(
                 f"UPDATE user_input_requests SET {set_clause} WHERE request_id = ?",
                 values,
@@ -591,8 +626,10 @@ class DatabaseManager:
         try:
             if not updates:
                 return {"status": "success"}
-            set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
-            values = list(updates.values()) + [task_id]
+            payload = dict(updates)
+            _validate_columns(payload, _TASK_COLUMNS)
+            set_clause = ", ".join([f"{k} = ?" for k in payload.keys()])
+            values = list(payload.values()) + [task_id]
             self._db.execute(
                 f"UPDATE tasks SET {set_clause} WHERE task_id = ?",
                 values,

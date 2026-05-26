@@ -182,6 +182,11 @@ class ConditionalActionCommand(Command):
 
     def execute(self, context: ExecutionContext, client: ZulipClientWrapper) -> Any:
         # Evaluate condition against context data with no builtins
+        # TODO(security): replace eval() with simpleeval before exposing
+        # execute_chain outside extended mode — the {"__builtins__": {}}
+        # sandbox is known-bypassable via ().__class__.__bases__[0]... gadgets.
+        # Currently deny'ed in the read-only Claude Code permissions profile,
+        # so the vector is unreachable, but extended-mode users would inherit it.
         try:
             condition_met = bool(
                 eval(self.condition, {"__builtins__": {}}, {"context": context.data})
